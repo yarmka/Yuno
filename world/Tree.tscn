@@ -1,0 +1,106 @@
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="Gradient_svkuv"]
+offsets = PackedFloat32Array(0.25, 0.75)
+colors = PackedColorArray(0.6, 0.6, 0.6, 1, 1, 1, 1, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_c6b6g"]
+frequency = 0.03
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_b8jci"]
+width = 128
+noise = SubResource("FastNoiseLite_c6b6g")
+color_ramp = SubResource("Gradient_svkuv")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_d08cu"]
+frequency = 0.03
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_v5y5q"]
+width = 128
+noise = SubResource("FastNoiseLite_d08cu")
+seamless = true
+as_normal_map = true
+bump_strength = 3.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2r678"]
+albedo_color = Color(0.55, 0.36, 0.2, 1)
+albedo_texture = SubResource("NoiseTexture2D_b8jci")
+roughness = 0.9
+normal_enabled = true
+normal_texture = SubResource("NoiseTexture2D_v5y5q")
+uv1_triplanar = true
+texture_filter = 5
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_4by02"]
+material = SubResource("StandardMaterial3D_2r678")
+top_radius = 0.25
+bottom_radius = 0.35
+height = 3.0
+radial_segments = 32
+
+[sub_resource type="Gradient" id="Gradient_ikty0"]
+offsets = PackedFloat32Array(0.25, 0.75)
+colors = PackedColorArray(0.2, 0.45, 0.18, 1, 0.55, 0.82, 0.38, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_0fhfi"]
+frequency = 0.03
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_gt14k"]
+noise = SubResource("FastNoiseLite_0fhfi")
+color_ramp = SubResource("Gradient_ikty0")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_ew7uv"]
+frequency = 0.03
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_6y86i"]
+noise = SubResource("FastNoiseLite_ew7uv")
+seamless = true
+as_normal_map = true
+bump_strength = 1.5
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_khpeu"]
+albedo_color = Color(0.35, 0.75, 0.35, 1)
+albedo_texture = SubResource("NoiseTexture2D_gt14k")
+roughness = 0.9
+normal_enabled = true
+normal_texture = SubResource("NoiseTexture2D_6y86i")
+uv1_scale = Vector3(0.5, 0.5, 0.5)
+uv1_triplanar = true
+texture_filter = 5
+
+[sub_resource type="SphereMesh" id="SphereMesh_jocjm"]
+material = SubResource("StandardMaterial3D_khpeu")
+radius = 1.8
+height = 3.6
+radial_segments = 32
+rings = 16
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_cwmc4"]
+height = 3.0
+radius = 0.35
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_ou4a2"]
+radius = 1.8
+
+[node name="Tree" type="StaticBody3D" unique_id=1636035135]
+metadata/hit_points = 100.0
+
+[node name="Trunk" type="MeshInstance3D" parent="." unique_id=629070583]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+mesh = SubResource("CylinderMesh_4by02")
+
+[node name="Leaves" type="MeshInstance3D" parent="." unique_id=416455259]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0)
+mesh = SubResource("SphereMesh_jocjm")
+
+[node name="TrunkShape" type="CollisionShape3D" parent="." unique_id=2029847092]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+shape = SubResource("CylinderShape3D_cwmc4")
+
+[node name="LeavesShape" type="CollisionShape3D" parent="." unique_id=1980873672]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0)
+shape = SubResource("SphereShape3D_ou4a2")

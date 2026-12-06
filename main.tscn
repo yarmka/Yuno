@@ -1,0 +1,105 @@
+[gd_scene format=3 uid="uid://wpowxac44ui0"]
+
+[ext_resource type="Environment" uid="uid://coxdnt87huvt8" path="res://world/environment.tres" id="1_1bvp3"]
+[ext_resource type="PackedScene" uid="uid://c2fpmtxx2eff1" path="res://player/Player.tscn" id="3_7mycd"]
+[ext_resource type="PackedScene" uid="uid://crx1y0n11uja7" path="res://ui/TouchControls.tscn" id="4_272bh"]
+[ext_resource type="Script" path="res://ui/DeathScreen.gd" id="5_death"]
+[ext_resource type="Script" path="res://ui/PauseMenu.gd" id="6_pause"]
+[ext_resource type="Script" path="res://ui/settings/SettingsScreen.gd" id="7_settings"]
+[ext_resource type="Script" path="res://ui/ChatSystem.gd" id="8_chat"]
+[ext_resource type="Script" path="res://ui/PhoneSystem.gd" id="9_phone"]
+[ext_resource type="Script" path="res://world/DayNightCycle.gd" id="10_daynight"]
+[ext_resource type="Script" path="res://world/PerformanceManager.gd" id="11_perf"]
+[ext_resource type="Script" path="res://world/WeatherController.gd" id="12_weather"]
+[ext_resource type="Script" path="res://world/CityAmbience.gd" id="25_cityamb"]
+[ext_resource type="Script" path="res://world/IndoorAudio.gd" id="26_indoor"]
+[ext_resource type="Script" path="res://world/AdminState.gd" id="13_admin"]
+[ext_resource type="Script" path="res://ui/main_menu/MainMenu.gd" id="14_mainmenu"]
+[ext_resource type="Script" path="res://world/FrameGovernor.gd" id="15_governor"]
+[ext_resource type="Script" path="res://world/perf/PerfLogger.gd" id="22_perflog"]
+[ext_resource type="Script" path="res://vehicles/car/CarSystem.gd" id="16_car"]
+[ext_resource type="Script" path="res://world/npc/NpcManager.gd" id="17_npc"]
+[ext_resource type="Script" path="res://world/traffic/TrafficManager.gd" id="18_traffic"]
+[ext_resource type="Script" path="res://vehicles/helicopter/HelicopterSystem.gd" id="19_heli"]
+[ext_resource type="Script" path="res://vehicles/drone/DroneSystem.gd" id="20_drone"]
+[ext_resource type="Script" path="res://ui/BuildSave.gd" id="23_buildsave"]
+[ext_resource type="Script" path="res://world/police/WantedSystem.gd" id="24_wanted"]
+
+[node name="Main" type="Node3D" unique_id=483992234]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1719606591]
+environment = ExtResource("1_1bvp3")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1573535401]
+transform = Transform3D(0.8253356, -0.44229966, 0.3509874, 0, 0.62161, 0.7833269, -0.5646425, -0.6465076, 0.51303685, 0, 0, 0)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1.3
+shadow_enabled = true
+
+[node name="DayNightCycle" type="Node" parent="."]
+script = ExtResource("10_daynight")
+
+[node name="PerformanceManager" type="Node" parent="."]
+script = ExtResource("11_perf")
+
+[node name="WeatherController" type="Node" parent="."]
+script = ExtResource("12_weather")
+
+[node name="CityAmbience" type="Node" parent="."]
+script = ExtResource("25_cityamb")
+
+[node name="IndoorAudio" type="Node" parent="."]
+script = ExtResource("26_indoor")
+
+[node name="AdminState" type="Node" parent="."]
+script = ExtResource("13_admin")
+
+[node name="BuildSave" type="Node" parent="."]
+script = ExtResource("23_buildsave")
+
+[node name="FrameGovernor" type="Node" parent="."]
+script = ExtResource("15_governor")
+
+[node name="PerfLogger" type="Node" parent="."]
+script = ExtResource("22_perflog")
+
+[node name="CarSystem" type="Node" parent="."]
+script = ExtResource("16_car")
+
+[node name="HelicopterSystem" type="Node" parent="."]
+script = ExtResource("19_heli")
+
+[node name="DroneSystem" type="Node" parent="."]
+script = ExtResource("20_drone")
+
+[node name="NpcManager" type="Node" parent="."]
+script = ExtResource("17_npc")
+
+[node name="TrafficManager" type="Node" parent="."]
+script = ExtResource("18_traffic")
+
+[node name="WantedSystem" type="Node" parent="."]
+script = ExtResource("24_wanted")
+
+[node name="Player" parent="." unique_id=598669317 instance=ExtResource("3_7mycd")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 20)
+
+[node name="TouchControls" parent="." unique_id=38478252 instance=ExtResource("4_272bh")]
+
+[node name="DeathScreen" type="CanvasLayer" parent="."]
+script = ExtResource("5_death")
+
+[node name="PauseMenu" type="CanvasLayer" parent="."]
+script = ExtResource("6_pause")
+
+[node name="SettingsScreen" type="CanvasLayer" parent="."]
+script = ExtResource("7_settings")
+
+[node name="ChatSystem" type="CanvasLayer" parent="."]
+script = ExtResource("8_chat")
+
+[node name="PhoneSystem" type="CanvasLayer" parent="."]
+script = ExtResource("9_phone")
+
+[node name="MainMenu" type="CanvasLayer" parent="."]
+script = ExtResource("14_mainmenu")

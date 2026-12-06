@@ -1,0 +1,14 @@
+# Godot
+.godot/
+*.translation
+export_credentials.cfg
+# Builds / signing
+build/
+*.apk
+*.aab
+*.keystore
+*.jks
+# OS / misc
+.nomedia
+.DS_Store
+Thumbs.db

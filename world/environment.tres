@@ -1,0 +1,21 @@
+[gd_resource type="Environment" format=3 uid="uid://coxdnt87huvt8"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_ji722"]
+sky_top_color = Color(0.08, 0.25, 0.65, 1)
+sky_horizon_color = Color(0.33, 0.57, 0.9, 1)
+ground_bottom_color = Color(0.2, 0.25, 0.2, 1)
+ground_horizon_color = Color(0.33, 0.57, 0.9, 1)
+
+[sub_resource type="Sky" id="Sky_gnrip"]
+sky_material = SubResource("ProceduralSkyMaterial_ji722")
+
+[resource]
+background_mode = 2
+sky = SubResource("Sky_gnrip")
+ambient_light_source = 3
+ambient_light_energy = 0.6
+tonemap_mode = 2
+fog_enabled = false
+fog_light_color = Color(0.5, 0.66, 0.88, 1)
+fog_density = 0.005
+fog_sky_affect = 0.0

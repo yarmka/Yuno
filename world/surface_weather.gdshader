@@ -1,0 +1,193 @@
+shader_type spatial;
+#include "res://world/shader_guard.gdshaderinc"
+// Weather overlay for every surface of the map (set as `material_overlay` by world/WeatherController.gd, only while it is
+// raining or snowing, and removed when the ground is dry again).
+//
+//  * WET   (weather_wet 0..1):  the ground darkens and turns glossy; on flat ground water PUDDLES appear (irregular
+//                               patches made from noise). Puddles are very smooth, so the engine mirrors the sky in them
+//                               (the sky radiance map + the sun's highlight) - a cheap, fake reflection that looks real
+//                               and costs almost nothing. Falling rain draws expanding ripple rings in them.
+//  * SNOW  (weather_snow 0..1): a white layer that grows on every up-facing surface (ground, crate tops, platforms, tree
+//                               branches ...), thicker on flat parts, patchy on steep parts. It is raised a few
+//                               centimetres, so the player stands IN the snow. Footprints are drawn by WeatherController.
+//
+// Both amounts are GLOBAL uniforms (project.godot [shader_globals]); changing them each frame is free.
+
+render_mode blend_mix, cull_back, depth_draw_never, diffuse_burley, specular_schlick_ggx;
+
+global uniform float weather_wet;
+global uniform float weather_snow;
+global uniform float weather_rain;  // how hard it rains right now (ripples in the puddles)
+global uniform float sky_cloud_time;
+global uniform vec3 sky_sun_dir;
+
+uniform vec3 snow_color : source_color = vec3(0.91, 0.94, 1.0);
+uniform vec3 water_color : source_color = vec3(0.34, 0.36, 0.38);     // damp (not flooded) ground: just darker
+uniform vec3 puddle_color : source_color = vec3(0.34, 0.37, 0.42);     // reflectance of standing water (it mirrors the sky + the baked city skyline, see DayNightCycle): dark body, strong mirror
+
+varying vec3 w_pos;
+varying vec3 w_nrm;
+
+// A hash without the stripes / squares of the old fract(p * big) hash.
+float hash21(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+float noise2(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+const mat2 ROT = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80));
+
+// fractal noise with a rotation per octave: the shapes do not line up with the world grid
+float fbm3(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < 3; i++) {
+		v += a * noise2(p);
+		p = ROT * p * 2.03 + vec2(17.0, 3.0);
+		a *= 0.5;
+	}
+	return v / 0.875;
+}
+
+// Expanding rain rings: one random ring per cell, two layers of cells. The ring never grows past its cell
+// (max radius + centre offset < half a cell), so the rings stay round instead of being cut into squares.
+vec2 ripples(vec2 p, float t) {
+	vec2 offs = vec2(0.0);
+	for (int layer = 0; layer < 2; layer++) {
+		float fl = float(layer);
+		vec2 q = p * (2.6 + fl * 1.7) + fl * 13.7;
+		vec2 id = floor(q);
+		vec2 f = fract(q) - 0.5;
+		float h = hash21(id + fl * 7.1);
+		float ph = fract(t * (0.70 + 0.30 * fl) + h);
+		vec2 c = (vec2(hash21(id + 3.3), hash21(id + 9.1)) - 0.5) * 0.20;
+		vec2 d = f - c;
+		float r = length(d);
+		float ring = ph * 0.26;
+		float w = exp(-pow((r - ring) / 0.03, 2.0)) * (1.0 - ph) * step(0.30, hash21(id + 5.5));
+		offs += normalize(d + vec2(0.0001)) * w * sin((r - ring) * 60.0);
+	}
+	return offs;
+}
+
+void vertex() {
+	vec3 wn = sg_dir((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz, vec3(0.0, 1.0, 0.0));
+	float up = smoothstep(0.35, 0.85, wn.y);
+	// 4 mm above the real surface (no z-fighting with it) + the snow thickness (up to 3.5 cm) on up-facing parts
+	// the offset is in WORLD metres: the mesh's own scale is divided out (a model imported in cm, or a node scaled x100, used to lift
+	// the snow layer by metres: "snow floating in the air" that swallowed the car and the player)
+	float sc = max(length(MODEL_MATRIX[0].xyz), 0.0001);
+	VERTEX += sg_dir(NORMAL, vec3(0.0, 1.0, 0.0)) * (0.004 + 0.035 * weather_snow * up) / sc;
+	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	w_nrm = wn;
+}
+
+void fragment() {
+	vec3 wn = sg_dir(w_nrm, vec3(0.0, 1.0, 0.0));
+	float up = clamp(wn.y, 0.0, 1.0);
+	float flat_k = smoothstep(0.90, 0.985, up);   // 1 only on (almost) flat surfaces
+	vec2 xz = w_pos.xz;
+
+	float alpha = 0.0;
+	vec3 albedo = vec3(0.5);
+	float rough = 0.5;
+	float spec = 0.5;
+	float metal = 0.0;
+	vec3 emis = vec3(0.0);
+	vec3 nrm_off = vec3(0.0); // world-space normal offset (ripples, snow grain)
+
+	// ------------------------------------------------------------ snow
+	float snow_a = 0.0;
+	if (weather_snow > 0.01) {
+		float n = fbm3(xz * 1.4);
+		// snow stays on up-facing surfaces; steep ones only get patches
+		float cover_k = smoothstep(0.25, 0.80, up) * mix(0.55, 1.0, flat_k);
+		float amount = weather_snow * cover_k * 1.25;
+		snow_a = smoothstep(0.05, 0.65, amount + (n - 0.5) * 0.18); // soft film while it builds up: no dark speckles of bare ground
+		// soft grain + drifts so the snow is not a flat white sheet; it is slightly bluish in the hollows
+		float drift = noise2(xz * 9.0) * 0.5 + noise2(xz * 23.0) * 0.5;
+		albedo = snow_color * (0.95 + 0.08 * drift) * mix(vec3(0.93, 0.96, 1.0), vec3(1.0), n);
+		rough = 0.80;
+		spec = 0.50;
+		alpha = snow_a * 0.93;   // not fully opaque: the texture of the object stays faintly visible under the snow
+		// small bumps: the light catches the grain, the surface is no longer perfectly smooth
+		float g0 = noise2(xz * 12.0);
+		float gx = noise2((xz + vec2(0.05, 0.0)) * 12.0) - g0;
+		float gz = noise2((xz + vec2(0.0, 0.05)) * 12.0) - g0;
+		nrm_off += vec3(gx, 0.0, gz) * 0.6 * snow_a; // gentle grain (the strong bumps made dark specks)
+		// a few glints in daylight
+		vec2 cell = floor(xz * 70.0);
+		float glint = step(0.993, hash21(cell)) * (0.5 + 0.5 * sin(sky_cloud_time * 3.0 + hash21(cell + 1.7) * 40.0));
+		emis = vec3(glint * 0.8) * snow_a * smoothstep(-0.10, 0.30, sky_sun_dir.y);
+	}
+
+	// ------------------------------------------------------------ wet ground + puddles
+	if (weather_wet > 0.01) {
+		float dry_snow = 1.0 - snow_a;
+		// organic puddle outlines: warped, rotated noise gives round blobs instead of squares / lines
+		vec2 q = xz * 0.30;
+		q += 0.9 * vec2(noise2(q * 1.3 + 3.1), noise2(q * 1.3 + 8.7));
+		float nn = fbm3(q);
+		// puddles grow with the wetness and, because of the square root, shrink slowly as the ground dries
+		float pw = sqrt(weather_wet);
+		float thr = 0.80 - 0.18 * pw;
+		float puddle = smoothstep(thr, thr + 0.04, nn) * flat_k;
+		// a thin, irregular rim of damp ground around every puddle
+		float rim = smoothstep(thr - 0.07, thr, nn) * flat_k;
+		float wet_dark = (0.12 * weather_wet) * smoothstep(0.30, 0.85, up);
+
+		float wet_alpha = max(wet_dark, rim * 0.45 * weather_wet);
+		wet_alpha = max(wet_alpha, puddle * mix(0.55, 0.92, smoothstep(thr, thr + 0.16, nn)));
+
+		// puddle ripples (only while it is really raining)
+		float rip_amount = puddle * weather_rain;
+		vec2 ro = ripples(xz, sky_cloud_time) * 0.55 * rip_amount;
+		// a little wind wobble on the surface (very soft, slow) so the mirror is alive; stronger while it rains
+		vec2 wob = vec2(noise2(xz * 3.1 + vec2(sky_cloud_time * 0.35, 0.0)), noise2(xz * 3.1 + vec2(7.3, sky_cloud_time * 0.31))) - 0.5;
+		ro += wob * 0.035 * puddle * (0.4 + 0.6 * weather_rain);
+		vec3 off_w = vec3(ro.x, 0.0, ro.y);
+		// depth: shallow rim (see-through, ground shows) -> deeper middle (darker, more mirror)
+		float pdepth = smoothstep(thr, thr + 0.16, nn) * flat_k;
+
+		// standing water mirrors the sky: a mid-grey reflective surface, so the sky radiance map shows in it
+		// (a dark albedo would give dead, black patches; the mirror is nearly full strength so the sky is clearly visible)
+		vec3 wcol = mix(water_color, puddle_color * mix(1.0, 0.62, pdepth), puddle);
+		float wrough = mix(0.32, 0.015, puddle);
+		float wspec = mix(0.5, 1.0, puddle);
+		float wmetal = puddle * mix(0.62, 0.80, pdepth);   // a real mirror: the reflection of the sky / skyline is strong, the body underneath is dark
+
+		albedo = mix(wcol, albedo, snow_a);
+		rough = mix(wrough, rough, snow_a);
+		spec = mix(wspec, spec, snow_a);
+		metal = wmetal * dry_snow;
+		alpha = mix(wet_alpha * dry_snow, 1.0, snow_a);
+		nrm_off += off_w * dry_snow;
+	}
+
+	if (alpha < 0.01) {
+		discard;
+	}
+
+	vec3 view_nrm = NORMAL;
+	if (dot(nrm_off, nrm_off) > 0.000001) {
+		view_nrm = sg_dir(NORMAL + (VIEW_MATRIX * vec4(nrm_off, 0.0)).xyz, NORMAL);
+	}
+	NORMAL = view_nrm;
+	ALBEDO = sg_col(albedo, vec3(0.5), 4.0);   // glitch protection
+	ROUGHNESS = rough;
+	SPECULAR = spec;
+	METALLIC = metal;
+	EMISSION = sg_col(emis, vec3(0.0), 8.0);
+	ALPHA = clamp(sg_f(alpha, 0.0), 0.0, 1.0);
+}

@@ -1,0 +1,9 @@
+[gd_scene format=3 uid="uid://crx1y0n11uja7"]
+
+[ext_resource type="Script" path="res://ui/touch/TouchControls.gd" id="1_touch"]
+[ext_resource type="PackedScene" path="res://ui/Minimap.tscn" id="2_map"]
+
+[node name="TouchControls" type="CanvasLayer"]
+script = ExtResource("1_touch")
+
+[node name="Minimap" parent="." instance=ExtResource("2_map")]
